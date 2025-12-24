@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<title>Tetris</title>
+
+<style>
+.hracia-plocha {
+  border: 1px solid black;
+  width: 645px;
+  height: 480px;
+  display: flex;
+  position: relative;
+  box-sizing: content-box;
+}
+.hracia-plocha > div {
+  flex: 1;
+}
+.stred {
+  border: 10px solid red;
+  border-top: initial;
+  margin-top: 40px;
+  margin-bottom: 30px;
+  min-width: 220px;
+  max-width: 220px;
+  background: black;
+  box-sizing: border-box;
+  position: relative;
+}
+.kocka {
+  position: absolute;
+  border: 1px solid black;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+}
+.koniec-hry {
+  background: rgba(0, 0, 0, 0.8);
+  font-family: sans-serif;
+  font-weight: bold;
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  align-content: center;
+  text-align: center;
+  color: white;
+}
+</style>
+
+<script>
+// Pole s farbami plochy.
+let hraciaPlocha = [];
+// Pole s kockami na obrazovke.
+let hraciaPlochaKocky = [];
+
+const SIRKA = 10;  // 10 kociek
+const VYSKA = 20;  // 10 kociek
+
+const KOCKA_VELKOST = 20;  // velkost kocky
+
+function inicializuj() {
+  hraciaPlocha = [];  // Inicializuj pole s farbami
+  hraciaPlochaKocky = []  // Inicializuj pole s kockami
+  
+  const pole = document.getElementById('hracie-pole');
+  pole.innerHTML = '';  // Vycisti stranku
+  
+  for (let i = 0; i < VYSKA; ++i) {
+    const riadok = Array(SIRKA).fill("");
+    hraciaPlocha.push(riadok);
+	
+	const riadokKociek = [];
+	for (let j = 0; j < SIRKA; ++j) {
+	 // Pre kazdy riadok, vloz kocky do obrazovky napoziciu X, Y.
+	  const kocka = document.createElement('div');
+	  kocka.classList.add('kocka');
+	  kocka.style.left = (j * 20) + 'px';
+	  kocka.style.top = (i * 20) + 'px';
+	  pole.appendChild(kocka);  // Vlozi na obrazovku.
+	  riadokKociek.push(kocka);   // Ulozi do riadku v poli
+	}
+	hraciaPlochaKocky.push(riadokKociek);
+  }
+}
+
+function vymazPlochu() {
+  for (let i = 0; i < VYSKA; ++i) {
+    for (let j = 0; j < SIRKA; ++j) {
+	  hraciaPlocha[i][j] = '';
+	}
+  }
+}
+
+function vykresliPlochu() {
+  for (let i = 0; i < VYSKA; ++i) {
+    for (let j = 0; j < SIRKA; ++j) {
+	  const farba = hraciaPlocha[i][j];
+	  const kocka = hraciaPlochaKocky[i][j];
+	  kocka.style.backgroundColor = farba;
+	}
+  }
+}
+
+const farbyKociek = [
+  'red',
+  '#bdbd00',
+  'blue',
+  'green',
+  'magenta',
+  'cyan',
+  'orange'
+]
+
+const tvaryKociek = [
+  [
+    ' XX',
+    'XX '
+  ],
+  [
+    'XX ',
+    ' XX'
+  ],
+  [
+    'X ',
+    'X ',
+    'XX'
+  ],
+  [
+    ' X',
+    ' X',
+    'XX'
+  ],
+  [
+    'X',
+    'X',
+    'X',
+	'X'
+  ],  
+  [
+    'XX',
+    'XX'
+  ],  
+  [
+    'XXX',
+    ' X '
+  ],    
+];
+
+let intervalHryHandle = null;
+let aktivnaKocka = null;
+let poziciaKockyY = 0;
+let poziciaKockyX = 0;
+// Cislo 0,1,2,3 - urcuje 0, 90, 180, 270 stupnov.
+let rotaciaKocky = 0;
+
+function koniecHry(zobrazSpravu) {
+  clearInterval(intervalHryHandle); 
+  intervalHryHandle = null;
+  document.getElementById('koniec-hry').style.display = zobrazSpravu ? 'block' : 'none';
+}
+
+function novaKocka() {
+  odstranitPlneRiadky();
+  aktivnaKocka = Math.trunc(Math.random() * tvaryKociek.length)
+  const kocka = tvaryKociek[aktivnaKocka];
+  rotaciaKocky = 0;
+  poziciaKockyY = 0;
+  poziciaKockyX = Math.trunc((SIRKA - kocka[0].length) / 2);
+  if (!mozemeNakreslit()) {
+    koniecHry(true);
+  }
+}
+
+function vypocitajPoziciu(i, j, vyskaKocky, sirkaKocky) {
+  // Vrati dve cisla: poziciaY a pozicia X.
+  switch (rotaciaKocky) {
+    case 0:
+      return [i + poziciaKockyY, j + poziciaKockyX]
+    case 1:
+	  return [sirkaKocky - 1 - j + poziciaKockyY, i + poziciaKockyX]
+    case 2:
+      return [vyskaKocky - 1 - i + poziciaKockyY, sirkaKocky - 1 - j + poziciaKockyX]
+    case 3:
+	  return [j + poziciaKockyY, vyskaKocky - 1 - i + poziciaKockyX]
+  }
+}
+
+function vykresliAleboZmazKocku(farba = '') {
+  const kocka = tvaryKociek[aktivnaKocka];
+  const vyskaKocky = kocka.length;
+  const sirkaKocky = kocka[0].length;
+  for (let i = 0; i < vyskaKocky; ++i) {
+	for (let j = 0; j < sirkaKocky; ++j) {
+	  if (kocka[i][j] == 'X') {
+	    const [poziciaY, poziciaX] = vypocitajPoziciu(i,j, vyskaKocky, sirkaKocky)
+		hraciaPlocha[poziciaY][poziciaX] = farba;
+	  }
+	}
+  }
+}
+
+function vykresliKocku() {
+  const farba = farbyKociek[aktivnaKocka];
+  vykresliAleboZmazKocku(farba);
+}
+
+function zmazKocku() {
+  vykresliAleboZmazKocku('');
+}
+
+function mozemeNakreslit() {
+  const kocka = tvaryKociek[aktivnaKocka];
+  const vyskaKocky = kocka.length;
+  const sirkaKocky = kocka[0].length;  
+  for (let i = 0; i < vyskaKocky; ++i) {
+	for (let j = 0; j < sirkaKocky; ++j) {
+	  if (kocka[i][j] == 'X') {
+	    const [poziciaY, poziciaX] = vypocitajPoziciu(i,j, vyskaKocky, sirkaKocky)
+		// Ak by sme vyliezli mimo obrazovku, tak nemozeme nakreslit.
+		if (poziciaX < 0 || poziciaX >= SIRKA) {
+		  return false;
+		}
+		if (poziciaY < 0 || poziciaY >= VYSKA) {
+		  return false;
+		}
+		const hodnotaPolicka = hraciaPlocha[poziciaY][poziciaX];
+	    const uzTamNiecoJe = (hodnotaPolicka != '');
+		if (uzTamNiecoJe) {
+		  return false;
+		}
+	  }
+	}
+  }
+  return true;
+}
+
+function posunKocku() {
+  const kocka = tvaryKociek[aktivnaKocka];
+
+  // Zmazme kocku aby sme mohli otestovat ci mozeme posunut.
+  zmazKocku();
+
+  // Skusme posunut a zistit ci sa da nakreslit.
+  poziciaKockyY += 1;
+  
+  // Ak nemozeme nakreslit, tak nova kocka.
+  if (!mozemeNakreslit()) {
+	// Nakresli naspat povocnu kocku.
+	poziciaKockyY -= 1;
+    vykresliKocku();
+	
+	// Nakreslime novu kocku.
+    novaKocka();
+	vykresliPlochu();
+	return;
+  }
+
+  // V opacnom pripade nakreslime na novej pozicii.
+  vykresliKocku();
+  vykresliPlochu();
+}
+
+function odstranitPlneRiadky() {
+  i = VYSKA - 1;
+  while (i >= 0) {
+    let kociekVriadku = 0;
+    for (let j = 0; j < SIRKA; ++j) {
+	  if (hraciaPlocha[i][j] != '') {
+	    kociekVriadku += 1;
+	  }
+	}
+	if (kociekVriadku == SIRKA) {
+	  for (let k = i; k > 0; --k) {
+		for (let j = 0; j < SIRKA; ++j) {
+		  hraciaPlocha[k][j] = hraciaPlocha[k-1][j];
+		}
+	  }
+	} else {
+	  i -= 1;
+	}
+  }
+}
+
+
+function startHry() {
+  koniecHry(false);  // Zastav interval ak bezal, nezobraz spravu.
+  vymazPlochu();
+  console.log(hraciaPlocha);
+  novaKocka();
+  vykresliKocku();
+  vykresliPlochu();
+  intervalHryHandle = setInterval(posunKocku, 1000);
+}
+
+window.addEventListener('keydown', (event) => {
+  const kocka = tvaryKociek[aktivnaKocka];
+
+  if (event.key == "ArrowLeft") {
+    zmazKocku();  // Zmazeme.
+    poziciaKockyX -= 1;   // Posunieme
+	if (!mozemeNakreslit()) {
+      poziciaKockyX += 1;  // Ak nemozeme nakreslit, dame nazad.
+	}
+	vykresliKocku();
+	vykresliPlochu();
+  } 
+  if (event.key == "ArrowRight") {
+    zmazKocku();  // Zmazeme
+    poziciaKockyX += 1;  // Posunieme
+	if (!mozemeNakreslit()) {
+      poziciaKockyX -= 1;  // Ak nemozeme nakreslit, dame nazad.
+	}
+	vykresliKocku();
+	vykresliPlochu();
+  }   
+  if (event.key == "ArrowDown") {
+    posunKocku();  
+  }
+  if (event.key == "ArrowUp") {
+    zmazKocku();
+	rotaciaKocky = (rotaciaKocky + 1) % 4;
+	if (!mozemeNakreslit()) {
+	  poziciaKockyY -= 1;  // Skusime posunit nahor.
+	  if (!mozemeNakreslit()) {		  
+		  // Dame naspat. Pripocitame 4 aby sme mali pozitivne cislo pred operatorom %.
+		  rotaciaKocky = (rotaciaKocky + (-1 + 4)) % 4; 
+	  }
+	  poziciaKockyY += 1	 
+	}
+	vykresliKocku();
+	vykresliPlochu();
+  }
+})
+
+window.addEventListener('load', (event) => {
+  inicializuj();
+})
+</script>
+
+
+<div class="hracia-plocha">
+  <div class="lava">
+  </div>
+  <div id="hracie-pole" class="stred">
+  </div>
+  <div class="prava">
+  </div>
+  <div id="koniec-hry" class="koniec-hry">
+    Koniec Hry
+  </div>
+</div>
+
+<input type="button" value="Start" onclick="startHry()">
